@@ -95,11 +95,12 @@ const ExtratoConciliadoPage = () => {
 
       {loading || !resumo ? <div className="flex justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div> : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
             <Cartao t="Entradas" v={moeda(resumo.entradas)} cor="text-emerald-600" sub={`${resumo.qtd} lançamentos`} />
             <Cartao t="Saídas" v={moeda(resumo.saidas)} cor="text-red-600" sub={`${resumo.semCategoria} sem categoria · ${resumo.naoConciliadas} não conciliados`} />
             {dados.saldos.length === 1 ? (
               <>
+                <Cartao t="Saldo bancário inicial" v={resumo.saldoInicial === null || resumo.saldoInicial === undefined ? '—' : moeda(resumo.saldoInicial)} cor={resumo.saldoInicial < 0 ? 'text-red-600' : ''} sub={resumo.dataSaldoInicial ? `em ${fmtData(resumo.dataSaldoInicial)}` : ''} />
                 <Cartao t={resumo.saldoFinal !== null && resumo.saldoFinal < 0 && dados.saldos[0].limite > 0 ? 'Limite em uso (saldo bancário final)' : 'Saldo bancário final'} v={resumo.saldoFinal === null ? '—' : moeda(resumo.saldoFinal)} cor={resumo.saldoFinal < 0 ? 'text-red-600' : ''} sub={[resumo.dataSaldoFinal ? `em ${fmtData(resumo.dataSaldoFinal)}` : '', textoLimite(resumo.saldoFinal, dados.saldos[0].limite)].filter(Boolean).join(' · ')} />
               </>
             ) : (
@@ -119,11 +120,12 @@ const ExtratoConciliadoPage = () => {
           {dados.saldos.length > 1 && (
             <div className="border rounded-md mb-3 overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="bg-muted/50 text-left"><tr>{['Saldo bancário por conta', 'Final'].map((h) => <th key={h} className={`px-3 py-2 font-medium ${h !== 'Saldo bancário por conta' ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+                <thead className="bg-muted/50 text-left"><tr>{['Saldo bancário por conta', 'Inicial', 'Final'].map((h) => <th key={h} className={`px-3 py-2 font-medium ${h !== 'Saldo bancário por conta' ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
                 <tbody>
                   {dados.saldos.map((b) => (
                     <tr key={b.bancoId} className="border-t">
                       <td className="px-3 py-1.5">{b.nome}{b.agencia ? ` · ag ${b.agencia}` : ''}{b.conta ? ` · cc ${b.conta}` : ''}</td>
+                      <td className="px-3 py-1.5 text-right whitespace-nowrap">{b.inicial === null || b.inicial === undefined ? '—' : <>{moeda(b.inicial)} <span className="text-muted-foreground">({fmtData(b.dataInicial)})</span></>}</td>
                       <td className="px-3 py-1.5 text-right whitespace-nowrap">{b.final === null ? '—' : <>{moeda(b.final)} <span className="text-muted-foreground">({fmtData(b.dataFinal)}{b.final < 0 && b.limite > 0 ? ` · ${textoLimite(b.final, b.limite)}` : ''})</span></>}</td>
                     </tr>
                   ))}

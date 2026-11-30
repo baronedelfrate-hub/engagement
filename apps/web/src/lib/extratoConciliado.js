@@ -236,4 +236,4 @@ export const textoLimite = (final, limite) => {
   return usado > l ? `passou do limite de ${moeda(l)} em ${moeda(usado - l)}` : `usando ${moeda(usado)} do limite de ${moeda(l)} · livre ${moeda(l - usado)}`;
 };
 
-export const textoSaldos = (resumo) => (resumo.saldos || []).filter((s) => s.final !== null && s.final !== undefined).map((s) => `${s.nome}${s.conta ? ` cc ${s.conta}` : ''}: ${s.final < 0 && s.limite > 0 ? `usando limite: ${textoLimite(s.final, s.limite)}` : `saldo final ${moeda(s.final)}`} (${fmtData(s.dataFinal)})`);
+export const textoSaldos = (resumo) => (resumo.saldos || []).filter((s) => s.final !== null && s.final !== undefined).map((s) => `${s.nome}${s.conta ? ` cc ${s.conta}` : ''}: ${s.inicial !== null && s.inicial !== undefined ? `saldo inicial ${moeda(s.inicial)} (${fmtData(s.dataInicial)}) → ` : ''}${s.final < 0 && s.limite > 0 ? `usando limite: ${textoLimite(s.final, s.limite)}` : `saldo final ${moeda(s.final)}`} (${fmtData(s.dataFinal)})`);

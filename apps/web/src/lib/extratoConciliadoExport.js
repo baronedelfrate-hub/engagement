@@ -67,7 +67,7 @@ export const exportarExtratoExcel = async ({ empresa, filtros, linhas, resumo, b
   rs.addRow([filtros]).font = { italic: true, size: 10 };
   rs.addRow([]);
   [['Lançamentos', resumo.qtd], ['Entradas', resumo.entradas], ['Saídas', resumo.saidas], ['Resultado do período', resumo.resultado],
-    ['Saldo bancário final', resumo.saldoFinal], ['Sem categoria', resumo.semCategoria], ['Não conciliadas', resumo.naoConciliadas]]
+    ['Saldo bancário inicial', resumo.saldoInicial ?? null], ['Saldo bancário final', resumo.saldoFinal], ['Sem categoria', resumo.semCategoria], ['Não conciliadas', resumo.naoConciliadas]]
     .forEach(([k, v]) => { const r = rs.addRow([k, v]); r.getCell(1).font = { bold: true }; if (typeof v === 'number' && !['Lançamentos', 'Sem categoria', 'Não conciliadas'].includes(k)) r.getCell(2).numFmt = BRL; });
   (resumo.saldos || []).filter((x) => x.final !== null && x.final !== undefined).forEach((x) => { const r = rs.addRow([`Saldo final · ${x.nome}${x.conta ? ` cc ${x.conta}` : ''}`, x.final]); r.getCell(2).numFmt = BRL; });
   rs.addRow([]);
@@ -95,8 +95,8 @@ export const exportarExtratoPdf = ({ empresa, filtros, linhas, resumo, banco }, 
   doc.setFontSize(9); doc.setTextColor(90, 90, 90); doc.text(`${filtros} · emitido em ${fmtData(new Date().toISOString())}`, 28, 46);
   doc.autoTable({
     startY: 54, theme: 'grid', styles: { fontSize: 8 }, headStyles: { fillColor: [30, 58, 138] },
-    head: [['Entradas', 'Saídas', 'Resultado', 'Saldo bancário final', 'Sem categoria', 'Não conciliadas']],
-    body: [[moeda(resumo.entradas), moeda(resumo.saidas), moeda(resumo.resultado), resumo.saldoFinal === null ? (resumo.saldos?.length > 1 ? 'ver abaixo' : '—') : moeda(resumo.saldoFinal), String(resumo.semCategoria), String(resumo.naoConciliadas)]]
+    head: [['Saldo bancário inicial', 'Entradas', 'Saídas', 'Resultado', 'Saldo bancário final', 'Sem categoria', 'Não conciliadas']],
+    body: [[resumo.saldoInicial === null || resumo.saldoInicial === undefined ? (resumo.saldos?.length > 1 ? 'ver abaixo' : '—') : moeda(resumo.saldoInicial), moeda(resumo.entradas), moeda(resumo.saidas), moeda(resumo.resultado), resumo.saldoFinal === null ? (resumo.saldos?.length > 1 ? 'ver abaixo' : '—') : moeda(resumo.saldoFinal), String(resumo.semCategoria), String(resumo.naoConciliadas)]]
   });
   if ((resumo.saldos || []).length > 1) {
     doc.autoTable({ startY: doc.lastAutoTable.finalY + 6, theme: 'plain', styles: { fontSize: 8 }, body: textoSaldos(resumo).map((t) => [t]) });

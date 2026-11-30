@@ -32,11 +32,21 @@ export const nfseServicosService = {
 
     const { data, error } = await query;
     if (error) throw error;
-    
-    let filteredData = data;
+
+    // Ambiente: por padrão só notas de produção. Notas emitidas em homologação (sem validade fiscal)
+    // ficam fora da listagem; use filters.ambiente = 'homologacao' para vê-las ou 'todos' para tudo.
+    const ambiente = filters.ambiente || 'producao';
+    let base = data;
+    if (ambiente !== 'todos') {
+      const { data: emis } = await supabase.from('focus_nfe_emissoes').select('nota_origem_id').eq('ambiente', 'homologacao');
+      const homolog = new Set((emis || []).map((e) => e.nota_origem_id));
+      base = data.filter((n) => (ambiente === 'homologacao' ? homolog.has(n.id) : !homolog.has(n.id)));
+    }
+
+    let filteredData = base;
     if (filters.search) {
       const search = filters.search.toLowerCase();
-      filteredData = data.filter(item => 
+      filteredData = base.filter(item => 
         (item.numero && item.numero.toLowerCase().includes(search)) ||
         (item.rps && item.rps.toLowerCase().includes(search)) ||
         (item.clientes?.nome && item.clientes.nome.toLowerCase().includes(search)) ||

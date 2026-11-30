@@ -24,21 +24,27 @@ function ordenarComoNoBanco(linhas) {
   for (const itens of grupos.values()) {
     const completos = itens.every(({ e }) => centavos(e.saldo_anterior) !== null && centavos(e.saldo_posterior) !== null);
     if (itens.length < 2 || !completos) { saida.push(...itens.map((x) => x.e)); continue; }
+    // cada linha é uma "aresta" saldo_anterior → saldo_posterior; procura o caminho que usa todas as linhas
+    // (com retrocesso, pois dois lançamentos podem partir do mesmo saldo, ex.: Pix pago e Pix recebido de mesmo valor).
     const porAnterior = new Map();
     itens.forEach((x) => { const k = centavos(x.e.saldo_anterior); if (!porAnterior.has(k)) porAnterior.set(k, []); porAnterior.get(k).push(x); });
     const posteriores = new Set(itens.map((x) => centavos(x.e.saldo_posterior)));
-    const inicio = itens.filter((x) => !posteriores.has(centavos(x.e.saldo_anterior)));
+    const inicios = itens.filter((x) => !posteriores.has(centavos(x.e.saldo_anterior))).sort((a, b) => a.i - b.i);
     const usados = new Set();
     const cadeia = [];
-    for (const ini of inicio.sort((a, b) => a.i - b.i)) {
-      let atual = ini;
-      while (atual && !usados.has(atual.i)) {
-        usados.add(atual.i); cadeia.push(atual);
-        const prox = (porAnterior.get(centavos(atual.e.saldo_posterior)) || []).filter((x) => !usados.has(x.i)).sort((a, b) => a.i - b.i)[0];
-        atual = prox;
-      }
-    }
-    if (cadeia.length !== itens.length) { saida.push(...itens.map((x) => x.e)); continue; } // cadeia incompleta: não arrisca
+    let passos = 0;
+    const busca = (atual) => {
+      if (++passos > 20000) return false;
+      usados.add(atual.i); cadeia.push(atual);
+      if (cadeia.length === itens.length) return true;
+      const proximos = (porAnterior.get(centavos(atual.e.saldo_posterior)) || []).filter((x) => !usados.has(x.i)).sort((a, b) => a.i - b.i);
+      for (const p of proximos) if (busca(p)) return true;
+      usados.delete(atual.i); cadeia.pop();
+      return false;
+    };
+    let achou = false;
+    for (const ini of (inicios.length ? inicios : itens.slice().sort((a, b) => a.i - b.i))) { if (busca(ini)) { achou = true; break; } }
+    if (!achou) { saida.push(...itens.map((x) => x.e)); continue; } // sem caminho completo: não arrisca, mantém a ordem de lançamento
     saida.push(...cadeia.map((x) => x.e));
   }
   return saida.sort((a, b) => (a.data_transacao < b.data_transacao ? -1 : a.data_transacao > b.data_transacao ? 1 : 0));

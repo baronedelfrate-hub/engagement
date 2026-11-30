@@ -10,6 +10,40 @@ const ok = ({ data, error }) => {
 };
 const arred = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const em = (lista, n = 150) => { const r = []; for (let i = 0; i < lista.length; i += n) r.push(lista.slice(i, i + n)); return r; };
+// Dentro do mesmo banco e dia, segue a ordem do extrato original: cada linha começa onde a anterior terminou
+// (saldo_anterior = saldo_posterior da linha de antes). Sem esses saldos, mantém a ordem de lançamento.
+const centavos = (v) => (v === null || v === undefined || v === '' ? null : Math.round(Number(v) * 100));
+function ordenarComoNoBanco(linhas) {
+  const grupos = new Map();
+  linhas.forEach((e, i) => {
+    const k = `${e.banco_id}|${e.data_transacao}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push({ e, i });
+  });
+  const saida = [];
+  for (const itens of grupos.values()) {
+    const completos = itens.every(({ e }) => centavos(e.saldo_anterior) !== null && centavos(e.saldo_posterior) !== null);
+    if (itens.length < 2 || !completos) { saida.push(...itens.map((x) => x.e)); continue; }
+    const porAnterior = new Map();
+    itens.forEach((x) => { const k = centavos(x.e.saldo_anterior); if (!porAnterior.has(k)) porAnterior.set(k, []); porAnterior.get(k).push(x); });
+    const posteriores = new Set(itens.map((x) => centavos(x.e.saldo_posterior)));
+    const inicio = itens.filter((x) => !posteriores.has(centavos(x.e.saldo_anterior)));
+    const usados = new Set();
+    const cadeia = [];
+    for (const ini of inicio.sort((a, b) => a.i - b.i)) {
+      let atual = ini;
+      while (atual && !usados.has(atual.i)) {
+        usados.add(atual.i); cadeia.push(atual);
+        const prox = (porAnterior.get(centavos(atual.e.saldo_posterior)) || []).filter((x) => !usados.has(x.i)).sort((a, b) => a.i - b.i)[0];
+        atual = prox;
+      }
+    }
+    if (cadeia.length !== itens.length) { saida.push(...itens.map((x) => x.e)); continue; } // cadeia incompleta: não arrisca
+    saida.push(...cadeia.map((x) => x.e));
+  }
+  return saida.sort((a, b) => (a.data_transacao < b.data_transacao ? -1 : a.data_transacao > b.data_transacao ? 1 : 0));
+}
+
 export const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const fmtData = (d) => (d ? String(d).slice(0, 10).split('-').reverse().join('/') : '');
 
@@ -38,15 +72,16 @@ export const carregarExtratoConciliado = async (companyId, { bancoId, de, ate } 
   // Lê desde o saldo inicial de cada banco para poder mostrar o saldo bancário de cada linha.
   const iniciais = bancos.filter((b) => b.data_saldo_inicial && (!banco || b.id === banco.id)).map((b) => b.data_saldo_inicial);
   const inicioLeitura = de ? [de, ...iniciais].sort()[0] : null;
-  const extrato = await buscarTudo(() => {
+  const extratoBruto = await buscarTudo(() => {
     let q = supabase.from('extrato_bancario')
-      .select('id, banco_id, data_transacao, descricao, valor, numero_documento, nota_fiscal, status_conciliacao, categoria_id, subcategoria_id, centro_custo_id, projeto_id, cliente_nome, estornada')
+      .select('id, banco_id, data_transacao, descricao, valor, numero_documento, nota_fiscal, status_conciliacao, categoria_id, subcategoria_id, centro_custo_id, projeto_id, cliente_nome, estornada, saldo_anterior, saldo_posterior')
       .eq('company_id', companyId).order('data_transacao').order('created_at').order('id');
     if (banco) q = q.eq('banco_id', banco.id);
     if (inicioLeitura) q = q.gte('data_transacao', inicioLeitura);
     if (ate) q = q.lte('data_transacao', ate);
     return q;
   });
+  const extrato = ordenarComoNoBanco(extratoBruto);
 
   // baixa e título que originaram cada linha
   const porExtrato = new Map();

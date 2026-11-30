@@ -73,7 +73,7 @@ export default function DocumentosContabilidadeList({ filters, setFilters, empre
     if (res.error) {
       toast({ title: 'Erro', description: 'Erro ao sincronizar: ' + res.error, variant: 'destructive' });
     } else {
-      const total = res.nfEntrada + res.nfSaida + res.impostos;
+      const total = res.nfEntrada + res.nfSaida + (res.nfse || 0) + res.impostos;
       toast({ title: 'Sincronização Concluída', description: `${total} novos documentos importados.` });
       fetchDocuments();
     }

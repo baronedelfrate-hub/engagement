@@ -125,6 +125,7 @@ import NfseServicosPage from '@/pages/fiscal/nfse-servicos/NfseServicosPage';
 import NfseServicosFormPage from '@/pages/fiscal/nfse-servicos/NfseServicosFormPage';
 import NfseServicosDetailView from '@/pages/fiscal/nfse-servicos/NfseServicosDetailView';
 import NotasRecebidasPage from '@/pages/fiscal/notas-recebidas/NotasRecebidasPage';
+import ExportarNotasContabilidadePage from '@/pages/fiscal/exportar-contabilidade/ExportarNotasContabilidadePage';
 import ManifestacaoNFPage from '@/pages/fiscal/manifestacao-nf/ManifestacaoNFPage';
 import ManifestacaoNFDetail from '@/pages/fiscal/manifestacao-nf/ManifestacaoNFDetail';
 import EntradaNFList from '@/pages/fiscal/entrada-nf/EntradaNFList';
@@ -460,6 +461,7 @@ const AnimatedRoutes = () => {
           <Route path="/fiscal/nfse-servicos/novo" element={<ProtectedLayout><PageTransition><NfseServicosFormPage /></PageTransition></ProtectedLayout>} />
           <Route path="/fiscal/nfse-servicos/:id" element={<ProtectedLayout><PageTransition><NfseServicosDetailView /></PageTransition></ProtectedLayout>} />
           <Route path="/fiscal/nfse-servicos/:id/editar" element={<ProtectedLayout><PageTransition><NfseServicosFormPage /></PageTransition></ProtectedLayout>} />
+          <Route path="/fiscal/exportar-contabilidade" element={<ProtectedLayout><PageTransition><ExportarNotasContabilidadePage /></PageTransition></ProtectedLayout>} />
           <Route path="/fiscal/notas-recebidas" element={<ProtectedLayout><PageTransition><NotasRecebidasPage /></PageTransition></ProtectedLayout>} />
           <Route path="/fiscal/manifestacao-nf" element={<ProtectedLayout><PageTransition><ManifestacaoNFPage /></PageTransition></ProtectedLayout>} />
           <Route path="/fiscal/manifestacao-nf/:id" element={<ProtectedLayout><PageTransition><ManifestacaoNFDetail /></PageTransition></ProtectedLayout>} />

@@ -71,6 +71,14 @@ const totaisDe = (linhas) => {
   };
 };
 
+// Projeção: saldo atual dos bancos + o que ainda vai entrar - o que ainda vai sair (previsto).
+// O realizado já está dentro do saldo do banco, por isso não entra na conta.
+export const projecaoCaixa = (linhas, saldoBanco) => {
+  const t = totaisDe(linhas);
+  const inicial = saldoBanco === null || saldoBanco === undefined ? null : r2(num(saldoBanco));
+  return { saldoBanco: inicial, entradas: t.entradasPrevisto, saidas: t.saidasPrevisto, saldoFinal: inicial === null ? null : r2(inicial + t.entradasPrevisto - t.saidasPrevisto) };
+};
+
 const textoFiltros = (f) => {
   const partes = [`Período: ${dataBR(f.dataInicio)} a ${dataBR(f.dataFim)}`];
   partes.push(`Tipo: ${f.tipo === 'TODOS' ? 'todos' : f.tipo === 'Receita' ? 'entradas' : 'saídas'}`);
@@ -112,6 +120,7 @@ export const gerarFluxoCaixaPdf = async (dados) => {
   const linhas = agrupar(dados.linhas);
   const cols = colunasDoRelatorio(dados.colunas);
   const t = totaisDe(dados.linhas);
+  const p = projecaoCaixa(dados.linhas, dados.saldoBanco);
   const somaCol = (campo) => r2(linhas.reduce((s, l) => s + (l[campo] || 0), 0));
 
   // retrato por padrão; paisagem quando há muitas colunas
@@ -147,6 +156,26 @@ export const gerarFluxoCaixaPdf = async (dados) => {
     didParseCell: (d) => { if (d.section === 'body' && d.row.index === 2) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = CINZA; } },
     tableWidth: 90
   });
+
+  // Posição de caixa: saldo do banco + a entrar - a sair = saldo projetado
+  if (p.saldoBanco !== null) {
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 6,
+      margin: { left: margem, right: margem },
+      styles: { fontSize: 8.5, cellPadding: 1.8 },
+      headStyles: { fillColor: AZUL, textColor: 255 },
+      head: [['Posição de caixa', 'Valor']],
+      body: [
+        ['Saldo atual nos bancos', fmt(p.saldoBanco)],
+        ['(+) A entrar (previsto)', fmt(p.entradas)],
+        ['(-) A sair (previsto)', fmt(-p.saidas)],
+        ['(=) Saldo projetado', fmt(p.saldoFinal)]
+      ],
+      columnStyles: { 1: { halign: 'right' } },
+      didParseCell: (d) => { if (d.section === 'body' && d.row.index === 3) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = CINZA; } },
+      tableWidth: 90
+    });
+  }
 
   const colunasNumericas = {};
   cols.forEach((c, i) => { if (c === 'previsto' || c === 'realizado') colunasNumericas[i] = { halign: 'right', cellWidth: 26 }; });
@@ -202,6 +231,7 @@ export const gerarFluxoCaixaExcel = async (dados) => {
   const linhas = agrupar(dados.linhas);
   const cols = colunasDoRelatorio(dados.colunas);
   const t = totaisDe(dados.linhas);
+  const p = projecaoCaixa(dados.linhas, dados.saldoBanco);
   const wb = XLSX.utils.book_new();
 
   const aplicarFormato = (ws, formatos) => {
@@ -225,11 +255,19 @@ export const gerarFluxoCaixaExcel = async (dados) => {
     ['Saídas', -t.saidasPrevisto, -t.saidasRealizado],
     ['Saldo', t.saldoPrevisto, t.saldoRealizado],
     [],
+    ...(p.saldoBanco !== null ? [
+      ['Posição de caixa', 'Valor'],
+      ['Saldo atual nos bancos', p.saldoBanco],
+      ['(+) A entrar (previsto)', p.entradas],
+      ['(-) A sair (previsto)', -p.saidas],
+      ['(=) Saldo projetado', p.saldoFinal],
+      []
+    ] : []),
     ['Linhas no relatório', linhas.length]
   ];
   const wsResumo = XLSX.utils.aoa_to_sheet(resumo);
   aplicarFormato(wsResumo, { 1: FORMATO_MOEDA, 2: FORMATO_MOEDA });
-  wsResumo['B10'].z = '0';
+  wsResumo[`B${resumo.length}`].z = '0';
   wsResumo['!cols'] = [{ wch: 34 }, { wch: 18 }, { wch: 18 }];
   XLSX.utils.book_append_sheet(wb, wsResumo, 'Resumo');
 

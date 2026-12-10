@@ -14,8 +14,9 @@ import { supabase } from '@/lib/customSupabaseClient';
 import SelecionarColunasFluxo from './components/SelecionarColunasFluxo';
 import { formatDateOnly } from '@/lib/dateUtils';
 import { useAuthContext } from '@/contexts/AuthContext';
-import { gerarFluxoCaixaPdf, gerarFluxoCaixaExcel } from '@/lib/relatorioFluxoCaixaExport';
+import { gerarFluxoCaixaPdf, gerarFluxoCaixaExcel, projecaoCaixa } from '@/lib/relatorioFluxoCaixaExport';
 import { comImpressao } from '@/lib/pdfSaida';
+import { posicaoDeCaixa } from '@/lib/dashboardData';
 
 const RelatoriosFluxoCaixa = () => {
   const [filters, setFilters] = useState({
@@ -41,6 +42,12 @@ const RelatoriosFluxoCaixa = () => {
   useEffect(() => {
     if (!company_id) { setEmpresa(null); return; }
     supabase.from('empresas').select('razao_social, nome_fantasia, cnpj').eq('id', company_id).single().then(({ data: e }) => setEmpresa(e));
+  }, [company_id]);
+
+  const [saldoBanco, setSaldoBanco] = useState(null);
+  useEffect(() => {
+    if (!company_id) { setSaldoBanco(null); return; }
+    posicaoDeCaixa(company_id).then((p) => setSaldoBanco(p.caixa)).catch(() => setSaldoBanco(null));
   }, [company_id]);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -103,7 +110,7 @@ const RelatoriosFluxoCaixa = () => {
     setExportando(formato);
     try {
       const gerar = formato === 'pdf' ? gerarFluxoCaixaPdf : formato === 'imprimir' ? (a) => comImpressao(() => gerarFluxoCaixaPdf(a)) : gerarFluxoCaixaExcel;
-      const nome = await gerar({ empresa, filtros: { ...filters, projetoNome: projetosDoPeriodo.find(([id]) => id === filters.projeto)?.[1] }, linhas: data, colunas: selectedColumns, centrosMap: centrosCustoMap });
+      const nome = await gerar({ empresa, filtros: { ...filters, projetoNome: projetosDoPeriodo.find(([id]) => id === filters.projeto)?.[1] }, linhas: data, saldoBanco, colunas: selectedColumns, centrosMap: centrosCustoMap });
       toast({ title: formato === 'imprimir' ? 'Impressão preparada' : formato === 'pdf' ? 'PDF gerado' : 'Planilha gerada', description: formato === 'imprimir' ? 'Escolha a impressora na janela que abriu.' : `Arquivo ${nome} baixado.` });
     } catch (e) {
       toast({ title: 'Erro ao exportar', description: e.message || 'Tente novamente.', variant: 'destructive' });
@@ -228,21 +235,31 @@ const RelatoriosFluxoCaixa = () => {
         </div>
       ) : (
         <>
-            {/* KPIs Summary */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card className="border-l-4 border-l-slate-400">
-                    <CardContent className="p-4">
-                        <p className="text-xs text-muted-foreground uppercase font-bold">Total Previsto</p>
-                        <h3 className="text-xl font-mono font-bold text-foreground">R$ {totals.prev.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
-                    </CardContent>
-                </Card>
-                <Card className="border-l-4 border-l-blue-500">
-                    <CardContent className="p-4">
-                        <p className="text-xs text-muted-foreground uppercase font-bold">Total Realizado</p>
-                        <h3 className="text-xl font-mono font-bold text-blue-600">R$ {totals.real.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h3>
-                    </CardContent>
-                </Card>
-            </div>
+            {/* Posição de caixa: saldo do banco + a entrar - a sair = saldo projetado */}
+            {(() => {
+              const p = projecaoCaixa(data, saldoBanco);
+              const br = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <Card className="border-l-4 border-l-slate-400"><CardContent className="p-4">
+                    <p className="text-xs text-muted-foreground uppercase font-bold">Saldo atual nos bancos</p>
+                    <h3 className="text-xl font-mono font-bold">{p.saldoBanco === null ? 'sem extrato' : br(p.saldoBanco)}</h3>
+                  </CardContent></Card>
+                  <Card className="border-l-4 border-l-emerald-500"><CardContent className="p-4">
+                    <p className="text-xs text-muted-foreground uppercase font-bold">A entrar (previsto)</p>
+                    <h3 className="text-xl font-mono font-bold text-emerald-600">{br(p.entradas)}</h3>
+                  </CardContent></Card>
+                  <Card className="border-l-4 border-l-red-500"><CardContent className="p-4">
+                    <p className="text-xs text-muted-foreground uppercase font-bold">A sair (previsto)</p>
+                    <h3 className="text-xl font-mono font-bold text-red-600">{br(p.saidas)}</h3>
+                  </CardContent></Card>
+                  <Card className="border-l-4 border-l-blue-500"><CardContent className="p-4">
+                    <p className="text-xs text-muted-foreground uppercase font-bold">Saldo projetado</p>
+                    <h3 className={`text-xl font-mono font-bold ${p.saldoFinal !== null && p.saldoFinal < 0 ? 'text-red-600' : 'text-blue-600'}`}>{p.saldoFinal === null ? '-' : br(p.saldoFinal)}</h3>
+                  </CardContent></Card>
+                </div>
+              );
+            })()}
 
             {/* Table */}
             <Card>

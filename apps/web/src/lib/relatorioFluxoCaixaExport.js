@@ -74,7 +74,8 @@ const totaisDe = (linhas) => {
 // Projeção: saldo atual dos bancos + o que ainda vai entrar - o que ainda vai sair (previsto).
 // O realizado já está dentro do saldo do banco, por isso não entra na conta.
 export const projecaoCaixa = (linhas, saldoBanco) => {
-  const t = totaisDe(linhas);
+  // título já pago (mesmo que o vencimento caia no período) já está no saldo do banco: não conta como a entrar/a sair
+  const t = totaisDe(linhas.filter((m) => !(m.status === 'Previsto' && m.titulo_pago)));
   const inicial = saldoBanco === null || saldoBanco === undefined ? null : r2(num(saldoBanco));
   return { saldoBanco: inicial, entradas: t.entradasPrevisto, saidas: t.saidasPrevisto, saldoFinal: inicial === null ? null : r2(inicial + t.entradasPrevisto - t.saidasPrevisto) };
 };

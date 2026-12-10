@@ -60,7 +60,7 @@ export const carregarMovimentos = async ({ inicio, fim, incluirProvisoes = true 
       // provisão pendente conta como previsto; provisão já substituída não conta (o lançamento real que a substituiu é que conta)
       let q = supabase
         .from('movimentacao_financeira')
-        .select('id, numero_titulo, observacoes, tipo, valor_total, data_vencimento, provisao, centro_custo_id, projeto_id, projeto:projetos(nome, codigo), categoria:categorias(nome), subcategoria:subcategorias(nome), cliente:clientes(nome), fornecedor:fornecedores(nome)')
+        .select('id, numero_titulo, observacoes, tipo, status, valor_total, data_vencimento, provisao, centro_custo_id, projeto_id, projeto:projetos(nome, codigo), categoria:categorias(nome), subcategoria:subcategorias(nome), cliente:clientes(nome), fornecedor:fornecedores(nome)')
         .not('status', 'in', '(cancelado,substituido)')
         .gte('data_vencimento', inicio)
         .lte('data_vencimento', fim)
@@ -80,6 +80,7 @@ export const carregarMovimentos = async ({ inicio, fim, incluirProvisoes = true 
     id: `t-${t.id}`,
     titulo_id: t.id,
     provisao: !!t.provisao,
+    titulo_pago: t.status === 'pago', // já baixado: o valor está no saldo do banco, não é mais "a entrar/a sair"
     data_movimentacao: t.data_vencimento,
     valor: Number(t.valor_total) || 0,
     status: 'Previsto',

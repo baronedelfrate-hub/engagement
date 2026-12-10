@@ -104,7 +104,17 @@ function FluxoCaixaDashboard() {
     setIsDrilldownModalOpen(true);
   }, [movimentacoes, agruparPor]);
 
-  const ultimoDia = chartTimeline.length > 0 ? chartTimeline[chartTimeline.length - 1] : null;
+  // Totais do período: previsto, realizado até hoje e o que ainda falta (previsto de títulos ainda em aberto)
+  const resumoPeriodo = (() => {
+    const soma = (tipo, filtro) => movimentacoes.filter((m) => m.tipo === tipo && filtro(m)).reduce((acc, m) => acc + (Number(m.valor) || 0), 0);
+    const por = (tipo) => ({
+      previsto: soma(tipo, (m) => m.status === 'Previsto'),
+      realizado: soma(tipo, (m) => m.status === 'Realizado'),
+      falta: soma(tipo, (m) => m.status === 'Previsto' && !m.titulo_pago),
+    });
+    return { entradas: por('Receita'), saidas: por('Despesa') };
+  })();
+
   const rotuloPeriodo = periodo === 'personalizado'
     ? `${formatarDataBR(intervaloCustom.inicio)} a ${formatarDataBR(intervaloCustom.fim)}`
     : PERIODOS_FLUXO.find((p) => p.valor === periodo)?.rotulo?.toLowerCase();
@@ -165,7 +175,7 @@ function FluxoCaixaDashboard() {
         transition={{ duration: 0.5 }}
         className="space-y-6 min-w-0"
       >
-        <div className={`grid grid-cols-1 ${posicao?.caixa != null ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-4`}>
+        <div className={`grid grid-cols-1 md:grid-cols-4 gap-4`}>
           {posicao?.caixa != null && (
             <Card className={posicao.limite && posicao.limite.excedido > 0 ? 'border-red-500/60' : posicao.limite && posicao.limite.usado > 0 ? 'border-amber-500/60' : ''}>
               <CardContent className="p-4">
@@ -184,22 +194,44 @@ function FluxoCaixaDashboard() {
               </CardContent>
             </Card>
           )}
-          <Card>
+          <Card className={posicao?.caixa != null ? 'md:col-span-2' : 'md:col-span-3'}>
             <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground uppercase font-bold">Saldo Previsto ({rotuloPeriodo})</p>
-              <h3 className="text-xl font-mono font-bold text-blue-600">{formatCurrency(ultimoDia?.saldoFinal?.previsto)}</h3>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground uppercase font-bold">Saldo Realizado ({rotuloPeriodo})</p>
-              <h3 className="text-xl font-mono font-bold text-emerald-600">{formatCurrency(ultimoDia?.saldoFinal?.realizado)}</h3>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground uppercase font-bold">Diferença</p>
-              <h3 className="text-xl font-mono font-bold text-foreground">{formatCurrency((ultimoDia?.saldoFinal?.realizado || 0) - (ultimoDia?.saldoFinal?.previsto || 0))}</h3>
+              <p className="text-xs text-muted-foreground uppercase font-bold mb-2">Previsto x realizado ({rotuloPeriodo})</p>
+              <table className="w-full text-sm font-mono">
+                <thead>
+                  <tr className="text-[11px] text-muted-foreground uppercase">
+                    <th className="text-left font-bold"></th>
+                    <th className="text-right font-bold">Previsto</th>
+                    <th className="text-right font-bold">Realizado até hoje</th>
+                    <th className="text-right font-bold">Ainda falta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="font-sans">Entradas (o que entrou)</td>
+                    <td className="text-right">{formatCurrency(resumoPeriodo.entradas.previsto)}</td>
+                    <td className="text-right text-emerald-600 font-bold">{formatCurrency(resumoPeriodo.entradas.realizado)}</td>
+                    <td className="text-right text-muted-foreground">{formatCurrency(resumoPeriodo.entradas.falta)}</td>
+                  </tr>
+                  <tr>
+                    <td className="font-sans">Saídas (o que pagou)</td>
+                    <td className="text-right">{formatCurrency(-resumoPeriodo.saidas.previsto)}</td>
+                    <td className="text-right text-red-600 font-bold">{formatCurrency(-resumoPeriodo.saidas.realizado)}</td>
+                    <td className="text-right text-muted-foreground">{formatCurrency(-resumoPeriodo.saidas.falta)}</td>
+                  </tr>
+                  <tr className="border-t font-bold">
+                    <td className="font-sans">Saldo</td>
+                    <td className="text-right text-blue-600">{formatCurrency(resumoPeriodo.entradas.previsto - resumoPeriodo.saidas.previsto)}</td>
+                    <td className="text-right">{formatCurrency(resumoPeriodo.entradas.realizado - resumoPeriodo.saidas.realizado)}</td>
+                    <td className="text-right text-muted-foreground">{formatCurrency(resumoPeriodo.entradas.falta - resumoPeriodo.saidas.falta)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              {posicao?.caixa != null && (
+                <p className="text-xs text-muted-foreground mt-2">
+                  Saldo no banco hoje {formatCurrency(posicao.caixa)} + ainda falta (entradas − saídas) = <span className="font-bold text-foreground">saldo projetado {formatCurrency(posicao.caixa + resumoPeriodo.entradas.falta - resumoPeriodo.saidas.falta)}</span>
+                </p>
+              )}
             </CardContent>
           </Card>
           <Card className={temVencidos ? 'border-red-500/50' : ''}>

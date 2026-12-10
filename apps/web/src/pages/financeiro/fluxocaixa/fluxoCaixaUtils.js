@@ -54,13 +54,19 @@ const nomeEntidade = (m) => (m?.tipo === 'pagar' ? m?.fornecedor?.nome : m?.clie
  */
 const nomeProjeto = (p) => (p ? `${p.codigo ? p.codigo + ' - ' : ''}${p.nome}` : '');
 
+// data da última baixa do título, no formato dd/mm/aaaa (para avisar que o previsto já foi pago)
+const pagoEm = (t) => {
+  const d = (t.baixas || []).map((b) => b.data_baixa).filter(Boolean).sort().pop();
+  return d ? d.split('-').reverse().join('/') : 'data não informada';
+};
+
 export const carregarMovimentos = async ({ inicio, fim, incluirProvisoes = true }) => {
   const [titulos, baixas] = await Promise.all([
     buscarTudo(() => {
       // provisão pendente conta como previsto; provisão já substituída não conta (o lançamento real que a substituiu é que conta)
       let q = supabase
         .from('movimentacao_financeira')
-        .select('id, numero_titulo, observacoes, tipo, status, valor_total, data_vencimento, provisao, centro_custo_id, projeto_id, projeto:projetos(nome, codigo), categoria:categorias(nome), subcategoria:subcategorias(nome), cliente:clientes(nome), fornecedor:fornecedores(nome)')
+        .select('id, numero_titulo, observacoes, tipo, status, valor_total, data_vencimento, provisao, centro_custo_id, projeto_id, projeto:projetos(nome, codigo), categoria:categorias(nome), subcategoria:subcategorias(nome), cliente:clientes(nome), fornecedor:fornecedores(nome), baixas:movimentacao_baixas(data_baixa)')
         .not('status', 'in', '(cancelado,substituido)')
         .gte('data_vencimento', inicio)
         .lte('data_vencimento', fim)
@@ -92,7 +98,7 @@ export const carregarMovimentos = async ({ inicio, fim, incluirProvisoes = true 
     subcategoria: t.subcategoria?.nome || '',
     numero_titulo: t.numero_titulo || '',
     entidade: nomeEntidade(t),
-    descricao: t.observacoes || '',
+    descricao: (t.status === 'pago' ? `[PAGO em ${pagoEm(t)}] ` : '') + (t.observacoes || ''),
   }));
 
   const realizados = baixas.map((b) => ({

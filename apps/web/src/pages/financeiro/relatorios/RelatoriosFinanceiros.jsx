@@ -26,6 +26,7 @@ const SOURCE_COLUMNS = {
     { id: 'fornecedor_nome', label: 'Fornecedor', type: 'string' },
     { id: 'data_emissao', label: 'Emissão', type: 'date' },
     { id: 'data_vencimento', label: 'Vencimento', type: 'date' },
+    { id: 'data_pagamento', label: 'Pagamento', type: 'date' },
     { id: 'categoria_nome', label: 'Categoria', type: 'string' },
     { id: 'centro_custo_nome', label: 'C. Custo', type: 'string' },
     { id: 'projeto_nome', label: 'Projeto', type: 'string' },
@@ -38,6 +39,7 @@ const SOURCE_COLUMNS = {
     { id: 'cliente_nome', label: 'Cliente', type: 'string' },
     { id: 'data_emissao', label: 'Emissão', type: 'date' },
     { id: 'data_vencimento', label: 'Vencimento', type: 'date' },
+    { id: 'data_pagamento', label: 'Recebimento', type: 'date' },
     { id: 'categoria_nome', label: 'Categoria', type: 'string' },
     { id: 'centro_custo_nome', label: 'C. Custo', type: 'string' },
     { id: 'projeto_nome', label: 'Projeto', type: 'string' },
@@ -47,6 +49,7 @@ const SOURCE_COLUMNS = {
 };
 
 const initialFilters = {
+  tipoData: 'VENCIMENTO', // VENCIMENTO | PAGAMENTO: a qual data o período se refere
   dataInicio: '',
   dataFim: '',
   status: 'TODOS',
@@ -115,6 +118,11 @@ const RelatoriosFinanceiros = () => {
          projeto:projetos(nome, codigo),
          banco:bancos(nome)`;
 
+      // Período por data de pagamento: só entram títulos com baixa dentro do período (inner join nas baixas)
+      const porPagamento = filters.tipoData === 'PAGAMENTO';
+      const filtraPagamento = porPagamento && (filters.dataInicio || filters.dataFim);
+      selectQuery += `, movimentacao_baixas${filtraPagamento ? '!inner' : ''}(data_baixa)`;
+
       if (isPagar) {
         selectQuery += ', fornecedor:fornecedores(nome, chave_pix, tipo_chave_pix)';
       } else {
@@ -128,8 +136,9 @@ const RelatoriosFinanceiros = () => {
       else if (filters.natureza === 'PROVISAO') query = query.eq('provisao', true);
 
       // Apply Filters
-      if (filters.dataInicio) query = query.gte('data_vencimento', filters.dataInicio);
-      if (filters.dataFim) query = query.lte('data_vencimento', filters.dataFim);
+      const campoData = porPagamento ? 'movimentacao_baixas.data_baixa' : 'data_vencimento';
+      if (filters.dataInicio) query = query.gte(campoData, filters.dataInicio);
+      if (filters.dataFim) query = query.lte(campoData, filters.dataFim);
 
       if (filters.status !== 'TODOS') {
         if (filters.status === 'PAGO') query = query.eq('status', 'pago');
@@ -152,8 +161,10 @@ const RelatoriosFinanceiros = () => {
 
       // Flatten relations for easier table/export use
       const rotuloStatus = (s) => (s === 'pago' ? (isPagar ? 'Pago' : 'Recebido') : s === 'pago_parcial' ? 'Parcial' : s === 'vencido' ? 'Vencido' : 'Pendente');
+      const ultimaBaixa = (item) => (item.movimentacao_baixas || []).map(b => b.data_baixa).filter(Boolean).sort().pop() || null;
       const flat = (data || []).map(item => ({
         ...item,
+        data_pagamento: ultimaBaixa(item),
         numero: item.provisao ? String(item.numero_titulo || '').replace(/^PROV · /, '') : item.numero_titulo,
         natureza: item.provisao ? 'Provisão' : 'Título',
         valor_original: item.valor_total,
@@ -169,6 +180,8 @@ const RelatoriosFinanceiros = () => {
         banco_nome: item.banco?.nome || undefined
       }));
 
+      if (porPagamento) flat.sort((a, b) => String(a.data_pagamento || '9999').localeCompare(String(b.data_pagamento || '9999')));
+
       if (meuPedido !== pedidoAtual.current) return; // chegou uma resposta mais nova: ignora esta
       setFilteredData(flat);
     } catch (err) {
@@ -181,7 +194,7 @@ const RelatoriosFinanceiros = () => {
 
   const getFilterDescription = () => {
     const parts = [];
-    if (filters.dataInicio || filters.dataFim) parts.push(`Vencimento: ${filters.dataInicio ? formatDateOnly(filters.dataInicio) : 'início'} a ${filters.dataFim ? formatDateOnly(filters.dataFim) : 'fim'}`);
+    if (filters.dataInicio || filters.dataFim) parts.push(`${filters.tipoData === 'PAGAMENTO' ? (source === 'CONTAS_PAGAR' ? 'Pagamento' : 'Recebimento') : 'Vencimento'}: ${filters.dataInicio ? formatDateOnly(filters.dataInicio) : 'início'} a ${filters.dataFim ? formatDateOnly(filters.dataFim) : 'fim'}`);
     if (filters.status !== 'TODOS') parts.push(`Status: ${filters.status}`);
     if (filters.natureza !== 'TODOS') parts.push(`Natureza: ${filters.natureza === 'PROVISAO' ? 'Só provisões' : 'Só títulos'}`);
     if (filters.categoriaId !== 'TODOS') parts.push(`Categoria: Específica`);
@@ -197,7 +210,7 @@ const RelatoriosFinanceiros = () => {
   };
 
   const activeFiltersCount = Object.keys(filters).reduce((acc, key) => {
-    if (key === 'dataInicio' || key === 'dataFim') return acc;
+    if (key === 'dataInicio' || key === 'dataFim' || key === 'tipoData') return acc;
     return filters[key] !== 'TODOS' ? acc + 1 : acc;
   }, 0) + (filters.dataInicio || filters.dataFim ? 1 : 0);
 

@@ -33,7 +33,18 @@ const RelatoriosFinanceirosFilters = ({ filters, setFilters, onApply, onClear, d
       <CardContent className="space-y-4 pt-4 pb-4">
         {/* Date Range */}
         <div className="space-y-1.5">
-          <Label className="text-xs text-muted-foreground">Período (Vencimento)</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label className="text-xs text-muted-foreground">Período por</Label>
+            <Select value={filters.tipoData || 'VENCIMENTO'} onValueChange={v => handleChange('tipoData', v)}>
+              <SelectTrigger className="h-7 w-[130px] text-xs bg-muted border-border text-foreground">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="VENCIMENTO">Vencimento</SelectItem>
+                <SelectItem value="PAGAMENTO">{isPagar ? 'Pagamento' : 'Recebimento'}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Input 
               type="date" 

@@ -68,7 +68,20 @@ export const cnpjService = {
     let falhaPrincipal = null;
     try {
       const response = await comTimeout(`https://brasilapi.com.br/api/cnpj/v1/${cleanCnpj}`);
-      if (response.ok) return { success: true, data: doBrasilApi(await response.json()) };
+      if (response.ok) {
+        const dados = doBrasilApi(await response.json());
+        // A BrasilAPI às vezes vem sem o dado do Simples: completa o regime pela CNPJ.ws
+        if (dados.regime?.regime_tributario === 'nao_identificado') {
+          try {
+            const r2 = await comTimeout(`https://publica.cnpj.ws/cnpj/${cleanCnpj}`);
+            if (r2.ok) {
+              const reg = regimeDaCnpjWs(await r2.json());
+              if (reg.regime_tributario !== 'nao_identificado') dados.regime = { ...reg, regime_declarado: dados.regime.regime_declarado };
+            }
+          } catch { /* fica como não identificado */ }
+        }
+        return { success: true, data: dados };
+      }
       if (response.status === 404) return { success: false, error: 'CNPJ não encontrado na base de dados.', errorType: 'NOT_FOUND' };
       falhaPrincipal = response.status === 429 ? 'RATE_LIMIT' : 'SERVICE_ERROR';
     } catch (error) {

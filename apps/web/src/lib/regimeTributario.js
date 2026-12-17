@@ -26,10 +26,13 @@ const simNao = (v) => {
   return null;
 };
 
-const classificar = ({ optante_simples, optante_mei }) => {
+const classificar = ({ optante_simples, optante_mei, data_exclusao_simples, regime_declarado }) => {
   if (optante_mei === true) return 'mei';
   if (optante_simples === true) return 'simples';
   if (optante_simples === false) return 'normal';
+  // Sem o campo do Simples: se a empresa já saiu do Simples ou declarou Lucro Real/Presumido, é regime normal
+  if (data_exclusao_simples) return 'normal';
+  if (regime_declarado && /LUCRO|ARBITRADO|IMUNE|ISENT/i.test(regime_declarado)) return 'normal';
   return 'nao_identificado';
 };
 

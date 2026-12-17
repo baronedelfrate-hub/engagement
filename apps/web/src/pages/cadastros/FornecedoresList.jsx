@@ -29,12 +29,18 @@ const FornecedoresList = () => {
     if (error) { toast({ title: 'Erro', description: error.message, variant: 'destructive' }); return; }
     const limite = Date.now() - 30 * 24 * 3600 * 1000;
     const alvo = (lista || []).filter((f) => String(f.cnpj || '').replace(/\D/g, '').length === 14
-      && (!f.regime_consultado_em || new Date(f.regime_consultado_em).getTime() < limite));
+      && (!f.regime_consultado_em || f.regime_tributario === 'nao_identificado' || new Date(f.regime_consultado_em).getTime() < limite));
     if (alvo.length === 0) { toast({ title: 'Tudo em dia', description: 'Todos os fornecedores PJ foram consultados nos últimos 30 dias.' }); return; }
     const estado = { feitos: 0, total: alvo.length, mudaram: [], falhas: 0 };
     setAtualizando({ ...estado });
     for (const f of alvo) {
-      const res = await cnpjService.fetchCnpjData(f.cnpj);
+      // As APIs públicas limitam consultas seguidas: tenta de novo com pausas maiores antes de desistir
+      let res = await cnpjService.fetchCnpjData(f.cnpj);
+      for (const pausa of [8000, 20000, 40000]) {
+        if (res.success || res.errorType === 'NOT_FOUND' || res.errorType === 'INVALID_FORMAT') break;
+        await esperar(pausa);
+        res = await cnpjService.fetchCnpjData(f.cnpj);
+      }
       if (res.success && res.data.regime) {
         const campos = camposRegime(res.data.regime);
         const { error: e2 } = await supabase.from('fornecedores').update(campos).eq('id', f.id);
@@ -42,16 +48,15 @@ const FornecedoresList = () => {
         else if (f.regime_tributario && f.regime_tributario !== campos.regime_tributario) estado.mudaram.push(`${f.nome}: ${REGIMES[f.regime_tributario]?.rotulo} → ${REGIMES[campos.regime_tributario]?.rotulo}`);
       } else {
         estado.falhas += 1;
-        if (res.errorType === 'RATE_LIMIT') await esperar(10000);
       }
       estado.feitos += 1;
       setAtualizando({ ...estado });
-      await esperar(1200);
+      await esperar(3000);
     }
     setAtualizando(null);
     toast({
       title: 'Regimes atualizados',
-      description: `${estado.feitos - estado.falhas} consultados, ${estado.falhas} sem resposta.` + (estado.mudaram.length ? ` Mudaram de regime: ${estado.mudaram.join('; ')}.` : ' Nenhum mudou de regime.'),
+      description: `${estado.feitos - estado.falhas} consultados, ${estado.falhas} sem resposta.` + (estado.falhas ? ' Clique de novo para tentar os que faltaram.' : '') + (estado.mudaram.length ? ` Mudaram de regime: ${estado.mudaram.join('; ')}.` : ' Nenhum mudou de regime.'),
       duration: 15000
     });
     fetchData(pagination.page);

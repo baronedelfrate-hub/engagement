@@ -15,7 +15,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Loader2, ArrowLeft, Save, Truck } from 'lucide-react';
+import { Loader2, ArrowLeft, Save, Truck, RefreshCw } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { cnpjService } from '@/lib/cnpjService';
+import { REGIMES, camposRegime, formatarDataBR } from '@/lib/regimeTributario';
 import CnpjInput from '@/components/CnpjInput';
 import { formatCnpj, unformatCnpj } from '@/lib/cnpjUtils';
 import { validateNumericField, validateCNPJ } from '@/lib/validationUtils';
@@ -45,8 +48,16 @@ const FornecedoresForm = () => {
     cnae_principal: '',
     situacao_cadastral: '',
     tipo_chave_pix: '',
-    chave_pix: ''
+    chave_pix: '',
+    regime_tributario: null,
+    optante_simples: null,
+    data_opcao_simples: null,
+    data_exclusao_simples: null,
+    optante_mei: null,
+    regime_declarado: null,
+    regime_consultado_em: null
   });
+  const [consultandoRegime, setConsultandoRegime] = useState(false);
 
   useEffect(() => {
     if (id && id !== 'novo') {
@@ -101,8 +112,26 @@ const FornecedoresForm = () => {
       estado: data.uf || '',
       cnae_principal: data.cnae_principal || '',
       situacao_cadastral: data.situacao_cadastral !== undefined ? data.situacao_cadastral.toString() : '',
+      ...camposRegime(data.regime),
       tipo_fornecedor: 'PJ'
     }));
+  };
+
+  const consultarRegime = async () => {
+    const doc = unformatCnpj(formData.cnpj || '');
+    if (doc.length !== 14) {
+      toast({ title: 'Aviso', description: 'A consulta de regime só funciona para CNPJ (pessoa jurídica).', variant: 'destructive' });
+      return;
+    }
+    setConsultandoRegime(true);
+    const res = await cnpjService.fetchCnpjData(doc);
+    setConsultandoRegime(false);
+    if (!res.success) {
+      toast({ title: 'Não foi possível consultar', description: res.error, variant: 'destructive' });
+      return;
+    }
+    setFormData(prev => ({ ...prev, ...camposRegime(res.data.regime) }));
+    toast({ title: 'Regime consultado', description: `${REGIMES[res.data.regime?.regime_tributario]?.rotulo || 'Não identificado'}. Clique em Salvar para gravar.` });
   };
 
   const handleSubmit = async (e) => {
@@ -139,7 +168,14 @@ const FornecedoresForm = () => {
         estado: formData.estado,
         status: formData.status,
         cnae_principal: formData.cnae_principal,
-        situacao_cadastral: validateNumericField(formData.situacao_cadastral)
+        situacao_cadastral: validateNumericField(formData.situacao_cadastral),
+        regime_tributario: formData.regime_tributario || null,
+        optante_simples: formData.optante_simples ?? null,
+        data_opcao_simples: formData.data_opcao_simples || null,
+        data_exclusao_simples: formData.data_exclusao_simples || null,
+        optante_mei: formData.optante_mei ?? null,
+        regime_declarado: formData.regime_declarado || null,
+        regime_consultado_em: formData.regime_consultado_em || null
       };
 
       const res = (id && id !== 'novo')
@@ -375,6 +411,31 @@ const FornecedoresForm = () => {
                             onChange={handleChange}
                             placeholder="Ex: 2 (Ativa)"
                         />
+                    </div>
+                    <div className="space-y-2 md:col-span-2 rounded-md border p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Label>Regime tributário</Label>
+                                {formData.regime_tributario ? (
+                                    <Badge className={REGIMES[formData.regime_tributario]?.classe}>{REGIMES[formData.regime_tributario]?.rotulo}</Badge>
+                                ) : (
+                                    <span className="text-sm text-muted-foreground">Ainda não consultado</span>
+                                )}
+                            </div>
+                            <Button type="button" variant="outline" size="sm" onClick={consultarRegime} disabled={consultandoRegime || loading}>
+                                {consultandoRegime ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                                Consultar regime na Receita
+                            </Button>
+                        </div>
+                        {formData.regime_tributario && (
+                            <div className="text-sm text-muted-foreground space-y-1">
+                                {formData.data_opcao_simples && <p>Optante pelo Simples desde {formatarDataBR(formData.data_opcao_simples)}.</p>}
+                                {formData.data_exclusao_simples && <p>Excluído do Simples em {formatarDataBR(formData.data_exclusao_simples)}.</p>}
+                                {formData.regime_declarado && <p>Última tributação declarada na Receita: {formData.regime_declarado}.</p>}
+                                {formData.regime_consultado_em && <p>Consultado em {formatarDataBR(formData.regime_consultado_em)}.</p>}
+                            </div>
+                        )}
+                        <p className="text-xs text-muted-foreground">Lucro Real ou Presumido não aparece em base pública: só o fornecedor pode informar.</p>
                     </div>
                 </div>
             </div>

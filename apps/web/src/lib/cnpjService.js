@@ -1,4 +1,5 @@
 import { unformatCnpj, isCnpjValid } from './cnpjUtils';
+import { regimeDaBrasilApi, regimeDaCnpjWs } from './regimeTributario';
 
 /**
  * Consulta de CNPJ na base pública da Receita Federal.
@@ -28,6 +29,7 @@ const doBrasilApi = (d) => ({
   cep: d.cep,
   telefone: d.ddd_telefone_1,
   email: d.email,
+  regime: regimeDaBrasilApi(d),
   data_consulta: new Date().toISOString()
 });
 
@@ -50,6 +52,7 @@ const doCnpjWs = (d) => {
     cep: e.cep,
     telefone: `${e.ddd1 || ''}${e.telefone1 || ''}`,
     email: e.email,
+    regime: regimeDaCnpjWs(d),
     data_consulta: new Date().toISOString()
   };
 };

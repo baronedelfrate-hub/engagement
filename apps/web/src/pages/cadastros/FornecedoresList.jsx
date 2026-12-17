@@ -4,6 +4,13 @@ import { erpServices } from '@/lib/erpServices';
 import CRUDTable from '@/components/CRUDTable';
 import { useToast } from '@/components/ui/use-toast';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Loader2, RefreshCw } from 'lucide-react';
+import { supabase } from '@/services/supabaseClient';
+import { cnpjService } from '@/lib/cnpjService';
+import { REGIMES, camposRegime } from '@/lib/regimeTributario';
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FornecedoresList = () => {
   const navigate = useNavigate();
@@ -13,6 +20,42 @@ const FornecedoresList = () => {
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState({ field: 'created_at', order: 'desc' });
+  const [atualizando, setAtualizando] = useState(null); // { feitos, total, mudaram, falhas }
+
+  // Consulta o regime de todos os fornecedores PJ, um por vez (com pausa para a API pública não bloquear).
+  // Pula quem foi consultado nos últimos 30 dias.
+  const atualizarRegimes = async () => {
+    const { data: lista, error } = await supabase.from('fornecedores').select('id, nome, cnpj, regime_tributario, regime_consultado_em');
+    if (error) { toast({ title: 'Erro', description: error.message, variant: 'destructive' }); return; }
+    const limite = Date.now() - 30 * 24 * 3600 * 1000;
+    const alvo = (lista || []).filter((f) => String(f.cnpj || '').replace(/\D/g, '').length === 14
+      && (!f.regime_consultado_em || new Date(f.regime_consultado_em).getTime() < limite));
+    if (alvo.length === 0) { toast({ title: 'Tudo em dia', description: 'Todos os fornecedores PJ foram consultados nos últimos 30 dias.' }); return; }
+    const estado = { feitos: 0, total: alvo.length, mudaram: [], falhas: 0 };
+    setAtualizando({ ...estado });
+    for (const f of alvo) {
+      const res = await cnpjService.fetchCnpjData(f.cnpj);
+      if (res.success && res.data.regime) {
+        const campos = camposRegime(res.data.regime);
+        const { error: e2 } = await supabase.from('fornecedores').update(campos).eq('id', f.id);
+        if (e2) estado.falhas += 1;
+        else if (f.regime_tributario && f.regime_tributario !== campos.regime_tributario) estado.mudaram.push(`${f.nome}: ${REGIMES[f.regime_tributario]?.rotulo} → ${REGIMES[campos.regime_tributario]?.rotulo}`);
+      } else {
+        estado.falhas += 1;
+        if (res.errorType === 'RATE_LIMIT') await esperar(10000);
+      }
+      estado.feitos += 1;
+      setAtualizando({ ...estado });
+      await esperar(1200);
+    }
+    setAtualizando(null);
+    toast({
+      title: 'Regimes atualizados',
+      description: `${estado.feitos - estado.falhas} consultados, ${estado.falhas} sem resposta.` + (estado.mudaram.length ? ` Mudaram de regime: ${estado.mudaram.join('; ')}.` : ' Nenhum mudou de regime.'),
+      duration: 15000
+    });
+    fetchData(pagination.page);
+  };
 
   const fetchData = async (page = 1, searchTerm = search) => {
     setLoading(true);
@@ -83,6 +126,14 @@ const FornecedoresList = () => {
       sortable: true,
       cell: ({ row }) => <span className="text-foreground">{row.cidade}</span>
     },
+    {
+      header: 'Regime',
+      accessorKey: 'regime_tributario',
+      sortable: true,
+      cell: ({ row }) => row.regime_tributario
+        ? <Badge className={REGIMES[row.regime_tributario]?.classe}>{REGIMES[row.regime_tributario]?.rotulo}</Badge>
+        : <span className="text-muted-foreground text-xs">—</span>
+    },
     { 
         header: 'Status', 
         accessorKey: 'status',
@@ -96,6 +147,17 @@ const FornecedoresList = () => {
 
   return (
     <div className="p-8 max-w-7xl mx-auto min-h-screen bg-muted">
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
+        {atualizando && (
+          <span className="text-sm text-muted-foreground">
+            Consultando regime na Receita: {atualizando.feitos} de {atualizando.total}… (não feche esta página)
+          </span>
+        )}
+        <Button variant="outline" size="sm" onClick={atualizarRegimes} disabled={!!atualizando}>
+          {atualizando ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+          Atualizar regime tributário de todos
+        </Button>
+      </div>
       <CRUDTable
         title={<span className="text-foreground">Gerenciamento de Fornecedores</span>}
         columns={columns}

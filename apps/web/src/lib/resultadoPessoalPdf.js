@@ -3,6 +3,7 @@ import { MESES } from '@/lib/dreGerencial';
 import { finalizarPdf } from '@/lib/pdfSaida';
 import { barrasVerticais, barrasHorizontais, topComDemais } from '@/lib/relatorioMensalPdf';
 import { textoLimite } from '@/lib/extratoConciliado';
+import { linhasMesAMes } from '@/lib/resultadoPessoalExcel';
 
 const num = (v) => Number(v) || 0;
 const fmt = (v) => { const n = num(v); const s = Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return n < 0 ? `(${s})` : s; };
@@ -180,12 +181,50 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
     proximoY();
   }
 
+  // anexo em paisagem: categorias e subcategorias mês a mês, com acumulado e média
+  if (opcoes.anexoMensal !== false) {
+    doc.addPage('a4', 'landscape');
+    const lw = doc.internal.pageSize.getWidth();
+    y = 16;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...AZUL);
+    nSecao += 1; doc.text(`${nSecao}. Categorias e subcategorias mês a mês — ${MESES[0]} a ${MESES[mes]}/${ano}`, margem, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
+    doc.text(`Gastos em positivo. Média mensal = acumulado ÷ ${nMeses} ${nMeses === 1 ? 'mês' : 'meses'} com movimento.`, margem, y + 4.5);
+    doc.setTextColor(30, 30, 30);
+    const linhasA = linhasMesAMes(r);
+    const corpoA = linhasA.map((l) => {
+      if (l.tipo === 'secao') return [{ content: l.rotulo, colSpan: mes + 4, styles: { fontStyle: 'bold', textColor: AZUL, fillColor: [255, 255, 255] } }];
+      const vals = l.valores.slice(0, mes + 1); const ac2 = vals.reduce((t, v) => t + v, 0);
+      const f = (v) => (Math.abs(v) < 0.005 ? '–' : fmt(v));
+      return [l.tipo === 'sub' ? `   ${l.rotulo}` : l.rotulo, ...vals.map(f), f(ac2), f(ac2 / nMeses)];
+    });
+    const larg1 = 58; const larg = (lw - margem * 2 - larg1) / (mes + 3);
+    autoTable(doc, {
+      startY: y + 8, margin: { left: margem, right: margem },
+      head: [['Categoria / subcategoria', ...ateMes.map((i) => MESES[i]), 'Acumulado', 'Média']],
+      body: corpoA,
+      styles: { fontSize: mes > 8 ? 6.3 : 7, cellPadding: 1, overflow: 'ellipsize' },
+      headStyles: { fillColor: AZUL, textColor: 255, halign: 'center' },
+      columnStyles: Object.fromEntries([[0, { cellWidth: larg1 }], ...Array.from({ length: mes + 3 }, (_, i) => [i + 1, { halign: 'right', cellWidth: larg }])]),
+      didParseCell: (d) => {
+        if (d.section !== 'body') return;
+        const l = linhasA[d.row.index]; if (!l || l.tipo === 'secao') return;
+        if (l.tipo === 'cat') d.cell.styles.fontStyle = 'bold';
+        if (l.tipo === 'sub') d.cell.styles.textColor = [90, 90, 90];
+        if (l.tipo === 'total' || l.tipo === 'saldo') { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = l.tipo === 'saldo' ? [219, 234, 254] : CINZA; }
+        if (d.column.index > mes + 1) d.cell.styles.fillColor = d.cell.styles.fillColor && d.cell.styles.fillColor !== 255 && (l.tipo === 'total' || l.tipo === 'saldo') ? d.cell.styles.fillColor : [248, 250, 252];
+        if (String(d.cell.raw).startsWith('(')) d.cell.styles.textColor = [185, 28, 28];
+      }
+    });
+  }
+
   const total = doc.getNumberOfPages();
   const emitido = new Date().toLocaleDateString('pt-BR');
   for (let i = 1; i <= total; i++) {
     doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120);
-    doc.text(`Emitido em ${emitido} · Engagement Soluções`, margem, 290);
-    doc.text(`Página ${i} de ${total}`, largura - margem, 290, { align: 'right' });
+    const pw = doc.internal.pageSize.getWidth(); const ph = doc.internal.pageSize.getHeight();
+    doc.text(`Emitido em ${emitido} · Engagement Soluções`, margem, ph - 7);
+    doc.text(`Página ${i} de ${total}`, pw - margem, ph - 7, { align: 'right' });
   }
   const arq = `resultado-pessoal_${(nome || 'pessoa').replace(/[^\w]+/g, '-').toLowerCase()}_${ano}-${String(mes + 1).padStart(2, '0')}.pdf`;
   return finalizarPdf(doc, arq, opcoes);

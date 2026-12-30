@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/components/ui/use-toast';
 import { gerarResultadoPessoalPdf, gastosDoMes } from '@/lib/resultadoPessoalPdf';
 import { saldosBancariosNoMes } from '@/lib/saldoBancoMes';
+import { exportarResultadoPessoalExcel } from '@/lib/resultadoPessoalExcel';
 import { textoLimite } from '@/lib/extratoConciliado';
 import PageHeader from '@/components/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -68,6 +69,14 @@ function ResultadoPessoal() {
     } catch (e) {
       toast({ title: 'Erro ao gerar o PDF', description: e.message || 'Tente novamente.', variant: 'destructive' });
     } finally { setGerando(false); }
+  };
+
+  const exportExcel = async () => {
+    if (!r) return;
+    try {
+      const arq = await exportarResultadoPessoalExcel({ r, ano, mes: mes ?? 11, nome: empresa?.nome_fantasia || empresa?.razao_social || '' });
+      toast({ title: 'Planilha gerada', description: `Arquivo ${arq} baixado.` });
+    } catch (e) { toast({ title: 'Erro ao gerar a planilha', description: e.message || 'Tente novamente.', variant: 'destructive' }); }
   };
 
   const exportCSV = () => {
@@ -147,7 +156,7 @@ function ResultadoPessoal() {
         title="Resultado Pessoal"
         description="Orçamento e resultado de uma pessoa física: entradas, gastos por categoria e saldo do mês, no regime de caixa, a partir do extrato classificado."
         icon={User}
-        action={<Button onClick={exportCSV} disabled={!r || loading || semMovimento} className="gap-2"><Download className="h-4 w-4" /> Exportar CSV</Button>}
+        action={<div className="flex gap-2"><Button onClick={exportExcel} disabled={!r || loading || semMovimento} className="gap-2"><Download className="h-4 w-4" /> Exportar Excel</Button><Button onClick={exportCSV} disabled={!r || loading || semMovimento} variant="outline" className="gap-2"><Download className="h-4 w-4" /> CSV</Button></div>}
       />
       <FiltrosGerenciais dados={dados}>
         <Select value={mes === null ? '' : String(mes)} onValueChange={(v) => setMes(Number(v))}>

@@ -8,8 +8,9 @@ import EnviarEmailDialog from '@/components/EnviarEmailDialog';
 import EnviarWhatsAppDialog from '@/components/EnviarWhatsAppDialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/components/ui/use-toast';
-import { gerarResultadoPessoalPdf, gastosDoMes } from '@/lib/resultadoPessoalPdf';
+import { gerarResultadoPessoalPdf, gerarResultadoPessoalAnaliticoPdf, gastosDoMes } from '@/lib/resultadoPessoalPdf';
 import { saldosBancariosNoMes } from '@/lib/saldoBancoMes';
+import { exportarResultadoPessoalExcel } from '@/lib/resultadoPessoalExcel';
 import { textoLimite } from '@/lib/extratoConciliado';
 import PageHeader from '@/components/PageHeader';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -60,14 +61,23 @@ function ResultadoPessoal() {
 
   const porCentro = useMemo(() => (ano && mes !== null ? gastosPorCentro(movs, { ano, mes, categorias, centros: centros || [] }) : null), [movs, ano, mes, categorias, centros]);
 
-  const gerar = async (imprimir = false) => {
+  const gerar = async (imprimir = false, analitico = false) => {
     setGerando(true);
     try {
-      const nome = await gerarResultadoPessoalPdf({ empresa, ano, mes, r, bancos, porCentro }, imprimir ? { imprimir: true } : {});
+      const fn = analitico ? gerarResultadoPessoalAnaliticoPdf : gerarResultadoPessoalPdf;
+      const nome = await fn({ empresa, ano, mes, r, bancos, porCentro }, imprimir ? { imprimir: true } : {});
       toast({ title: imprimir ? 'Impressão preparada' : 'Relatório gerado', description: imprimir ? 'Escolha a impressora na janela que abriu.' : `Arquivo ${nome} baixado.` });
     } catch (e) {
       toast({ title: 'Erro ao gerar o PDF', description: e.message || 'Tente novamente.', variant: 'destructive' });
     } finally { setGerando(false); }
+  };
+
+  const exportExcel = async () => {
+    if (!r) return;
+    try {
+      const arq = await exportarResultadoPessoalExcel({ r, ano, mes: mes ?? 11, nome: empresa?.nome_fantasia || empresa?.razao_social || '' });
+      toast({ title: 'Planilha gerada', description: `Arquivo ${arq} baixado.` });
+    } catch (e) { toast({ title: 'Erro ao gerar a planilha', description: e.message || 'Tente novamente.', variant: 'destructive' }); }
   };
 
   const exportCSV = () => {
@@ -147,14 +157,15 @@ function ResultadoPessoal() {
         title="Resultado Pessoal"
         description="Orçamento e resultado de uma pessoa física: entradas, gastos por categoria e saldo do mês, no regime de caixa, a partir do extrato classificado."
         icon={User}
-        action={<Button onClick={exportCSV} disabled={!r || loading || semMovimento} className="gap-2"><Download className="h-4 w-4" /> Exportar CSV</Button>}
+        action={<div className="flex gap-2"><Button onClick={exportExcel} disabled={!r || loading || semMovimento} className="gap-2"><Download className="h-4 w-4" /> Exportar Excel</Button><Button onClick={exportCSV} disabled={!r || loading || semMovimento} variant="outline" className="gap-2"><Download className="h-4 w-4" /> CSV</Button></div>}
       />
       <FiltrosGerenciais dados={dados}>
         <Select value={mes === null ? '' : String(mes)} onValueChange={(v) => setMes(Number(v))}>
           <SelectTrigger className="w-32 bg-background"><SelectValue placeholder="Mês" /></SelectTrigger>
           <SelectContent>{MESES.map((m, i) => <SelectItem key={m} value={String(i)}>{m}</SelectItem>)}</SelectContent>
         </Select>
-        <Button onClick={() => gerar()} disabled={!pronto || gerando} className="gap-2 bg-blue-600 hover:bg-blue-700 text-white">{gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} Gerar PDF</Button>
+        <Button onClick={() => gerar()} disabled={!pronto || gerando} className="gap-2 bg-blue-600 hover:bg-blue-700 text-white">{gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} PDF sintético</Button>
+        <Button onClick={() => gerar(false, true)} disabled={!pronto || gerando} className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white"><FileDown className="h-4 w-4" /> PDF analítico (mês a mês)</Button>
         <Button onClick={() => gerar(true)} disabled={!pronto || gerando} variant="outline" className="gap-2"><Printer className="h-4 w-4" /> Imprimir</Button>
         <Button onClick={() => setEmailAberto(true)} disabled={!pronto} variant="outline" className="gap-2"><Mail className="h-4 w-4" /> Enviar por e-mail</Button>
         <Button onClick={() => setZapAberto(true)} disabled={!pronto} variant="outline" className="gap-2"><MessageCircle className="h-4 w-4 text-emerald-600" /> WhatsApp</Button>

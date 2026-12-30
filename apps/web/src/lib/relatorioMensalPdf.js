@@ -32,7 +32,10 @@ const abrevia = (v) => {
 };
 
 // Barras agrupadas por mês, com linha do zero (aceita valores negativos). Devolve a altura ocupada a partir de y.
-export const barrasVerticais = (doc, { x, y, w, h, rotulos, series }) => {
+const rotuloK = (v) => { const a = Math.abs(v); const t = a >= 1000 ? `${(a / 1000).toFixed(1).replace('.', ',')}k` : String(Math.round(a)); return v < 0 ? `-${t}` : t; };
+
+// valoresNasBarras: escreve o valor de cada barra (abreviado, em pé) logo acima dela (ou abaixo, se negativa)
+export const barrasVerticais = (doc, { x, y, w, h, rotulos, series, valoresNasBarras = false }) => {
   const valores = series.flatMap((s) => s.valores);
   const max = Math.max(0, ...valores);
   const min = Math.min(0, ...valores);
@@ -67,6 +70,13 @@ export const barrasVerticais = (doc, { x, y, w, h, rotulos, series }) => {
       if (hh > 0.05) {
         doc.setFillColor(...s.cor);
         doc.rect(gx + bW * j, yDe(Math.max(v, 0)), bW, hh, 'F');
+      }
+      if (valoresNasBarras && Math.abs(v) >= 0.5) {
+        const cx = gx + bW * j + bW / 2 + 0.9;
+        doc.setFontSize(5.5); doc.setTextColor(...s.cor.map((c) => Math.round(c * 0.7)));
+        if (v >= 0) doc.text(rotuloK(v), cx, yDe(v) - 0.8, { angle: 90 });
+        else doc.text(rotuloK(v), cx, yDe(v) + 0.8 + doc.getTextWidth(rotuloK(v)), { angle: 90 });
+        doc.setFontSize(7);
       }
     });
     doc.setTextColor(100, 116, 139);

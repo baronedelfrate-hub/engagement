@@ -33,7 +33,8 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
   doc.setTextColor(30, 30, 30);
   let y = 36;
 
-  const secao = (t) => { if (y > 255) { doc.addPage(); y = 18; } doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...AZUL); doc.text(t, margem, y); doc.setTextColor(30, 30, 30); y += 3; };
+  let nSecao = 0;
+  const secao = (t) => { nSecao += 1; t = `${nSecao}. ${t}`; if (y > 255) { doc.addPage(); y = 18; } doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...AZUL); doc.text(t, margem, y); doc.setTextColor(30, 30, 30); y += 3; };
   const proximoY = () => { y = doc.lastAutoTable.finalY + 9; };
   const garantir = (h) => { if (y + h > 275) { doc.addPage(); y = 18; } };
   const tituloGrafico = (t) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(60, 60, 60); doc.text(t, margem, y); doc.setFont('helvetica', 'normal'); doc.setTextColor(30, 30, 30); };
@@ -50,24 +51,32 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
   }
 
   const acum = (o) => o.valores.slice(0, mes + 1).reduce((s, v) => s + v, 0);
-  secao('1. Resumo do mês');
+  // média mensal: divide pelos meses do ano que tiveram movimento até o mês do relatório
+  // (quem começou a usar o sistema no meio do ano não tem a média puxada para baixo pelos meses vazios)
+  const mesesComMov = Array.from({ length: mes + 1 }, (_, i) => i).filter((i) => r.totalEntradas.valores[i] !== 0 || r.totalGastos.valores[i] !== 0);
+  const nMeses = Math.max(1, mesesComMov.length);
+  const media = (v) => v / nMeses;
+  const rotMedia = `Média mensal (${nMeses} ${nMeses === 1 ? 'mês' : 'meses'})`;
+  const linha3 = (rot, vMes, vAcum) => [rot, fmt(vMes), fmt(vAcum), fmt(media(vAcum))];
+  const dir = { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } };
+  secao('Resumo do mês');
   autoTable(doc, {
     ...base, startY: y,
-    head: [['Indicador', tituloMes, `Acumulado ${ano}`]],
+    head: [['Indicador', tituloMes, `Acumulado ${ano}`, rotMedia]],
     body: [
-      ['Entradas', fmt(r.totalEntradas.valores[mes]), fmt(acum(r.totalEntradas))],
-      ['Gastos', fmt(-r.totalGastos.valores[mes]), fmt(-acum(r.totalGastos))],
-      ['Saldo do mês (entradas - gastos)', fmt(r.saldo.valores[mes]), fmt(acum(r.saldo))],
-      ['Fora do saldo (investimentos, transferências, fatura)', fmt(r.totalFora.valores[mes]), fmt(acum(r.totalFora))],
-      ['Movimentação líquida do caixa', fmt(r.caixa.valores[mes]), fmt(acum(r.caixa))]
+      linha3('Entradas', r.totalEntradas.valores[mes], acum(r.totalEntradas)),
+      linha3('Gastos', -r.totalGastos.valores[mes], -acum(r.totalGastos)),
+      linha3('Saldo do mês (entradas - gastos)', r.saldo.valores[mes], acum(r.saldo)),
+      linha3('Fora do saldo (investimentos, transferências, fatura)', r.totalFora.valores[mes], acum(r.totalFora)),
+      linha3('Movimentação líquida do caixa', r.caixa.valores[mes], acum(r.caixa))
     ],
-    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+    columnStyles: dir,
     didParseCell: (d) => { if (d.section === 'body' && d.row.index === 2) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = CINZA; } }
   });
   proximoY();
 
   if (bancos.length) {
-    secao('2. Saldo no banco e limite');
+    secao('Saldo no banco e limite');
     autoTable(doc, {
       ...base, startY: y,
       head: [['Conta', `Saldo em fim de ${tituloMes}`, 'Situação do limite']],
@@ -78,11 +87,13 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
   }
 
   const ateMes = Array.from({ length: mes + 1 }, (_, i) => i);
-  garantir(66);
+  garantir(80);
   tituloGrafico(`Entradas x gastos — ${MESES[0]} a ${MESES[mes]}/${ano}`);
   y += 12;
+  y += 6;
   y += barrasVerticais(doc, {
-    x: margem, y, w: largura - margem * 2, h: 42, rotulos: ateMes.map((i) => MESES[i]),
+    valoresNasBarras: true,
+    x: margem, y, w: largura - margem * 2, h: 50, rotulos: ateMes.map((i) => MESES[i]),
     series: [
       { nome: 'Entradas', cor: VERDE, valores: ateMes.map((i) => r.totalEntradas.valores[i]) },
       { nome: 'Gastos', cor: VERMELHO, valores: ateMes.map((i) => -r.totalGastos.valores[i]) },
@@ -90,26 +101,52 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
     ]
   }) + 4;
 
+  // mês a mês: entradas, gastos, saldo do mês e saldo acumulado no ano
+  garantir(20 + (mes + 1) * 5.5);
+  secao(`Mês a mês — ${MESES[0]} a ${MESES[mes]}/${ano}`);
+  let corrida = 0;
+  const linhasMes = ateMes.map((i) => { corrida += r.saldo.valores[i]; return [`${MESES[i]}/${ano}`, fmt(r.totalEntradas.valores[i]), fmt(-r.totalGastos.valores[i]), fmt(r.saldo.valores[i]), fmt(corrida)]; });
+  autoTable(doc, {
+    ...base, startY: y,
+    head: [['Mês', 'Entradas', 'Gastos', 'Saldo do mês', 'Saldo acumulado']],
+    body: [...linhasMes,
+      ['TOTAL', fmt(acum(r.totalEntradas)), fmt(-acum(r.totalGastos)), fmt(acum(r.saldo)), ''],
+      [rotMedia.toUpperCase(), fmt(media(acum(r.totalEntradas))), fmt(media(-acum(r.totalGastos))), fmt(media(acum(r.saldo))), '']],
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+    didParseCell: (d) => {
+      if (d.section !== 'body') return;
+      if (d.row.index >= linhasMes.length) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = CINZA; }
+      else if (d.row.index === mes) d.cell.styles.fontStyle = 'bold';
+      if ((d.column.index === 3 || d.column.index === 4) && String(d.cell.raw).startsWith('(')) d.cell.styles.textColor = [185, 28, 28];
+    }
+  });
+  proximoY();
+
   const gastos = gastosDoMes(r, mes);
   garantir(30 + Math.min(gastos.length, 9) * 6.2);
-  secao(`3. Para onde foi o dinheiro — ${tituloMes}`);
+  secao(`Para onde foi o dinheiro — ${tituloMes}`);
   y += 2;
   if (gastos.length) {
     y += barrasHorizontais(doc, { x: margem, y, w: largura - margem * 2, itens: topComDemais(gastos, 8).map((c) => ({ nome: c.nome, valor: c.total, resto: c.nome.startsWith('Demais') })), cor: LARANJA, corDestaque: LARANJA }) + 4;
   }
   const totalG = gastos.reduce((s, c) => s + c.total, 0);
+  // todas as categorias com gasto no ano, mesmo as sem gasto no mês, com acumulado e média
+  const gastosAno = r.gastos.map((l) => ({ nome: l.rotulo, mes: -l.valores[mes], acum: -l.valores.slice(0, mes + 1).reduce((s, v) => s + v, 0) }))
+    .filter((c) => c.mes !== 0 || c.acum !== 0).sort((a, b) => b.mes - a.mes || b.acum - a.acum);
+  const totalAcumG = gastosAno.reduce((s, c) => s + c.acum, 0);
+  const pct = (v, t) => (t ? `${((v / t) * 100).toFixed(1).replace('.', ',')}%` : '');
   autoTable(doc, {
     ...base, startY: y,
-    head: [['Categoria', `Gasto em ${tituloMes}`, '% dos gastos']],
-    body: gastos.length ? [...gastos.map((c) => [c.nome, fmt(c.total), `${((c.total / totalG) * 100).toFixed(1).replace('.', ',')}%`]), ['TOTAL', fmt(totalG), '']] : [[{ content: 'Nenhum gasto no mês.', colSpan: 3 }]],
-    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' } },
+    head: [['Categoria', tituloMes, '% do mês', `Acumulado ${ano}`, rotMedia]],
+    body: gastosAno.length ? [...gastosAno.map((c) => [c.nome, fmt(c.mes), pct(c.mes, totalG), fmt(c.acum), fmt(media(c.acum))]), ['TOTAL', fmt(totalG), '', fmt(totalAcumG), fmt(media(totalAcumG))]] : [[{ content: 'Nenhum gasto no ano.', colSpan: 5 }]],
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
     didParseCell: (d) => { if (d.section === 'body' && d.row.raw?.[0] === 'TOTAL') d.cell.styles.fontStyle = 'bold'; }
   });
   proximoY();
 
-  if (porCentro && porCentro.linhas.length) {
+  if (porCentro && porCentro.linhas.length && porCentro.colunas.some((c) => c.chave !== 'SEM')) {
     garantir(30);
-    secao(`4. Gastos por centro de custo — ${tituloMes}`);
+    secao(`Gastos por centro de custo — ${tituloMes}`);
     const nc = porCentro.colunas.length;
     autoTable(doc, {
       ...base, startY: y,
@@ -122,11 +159,24 @@ export const gerarResultadoPessoalPdf = async (dados, opcoes = {}) => {
     proximoY();
   }
 
-  const entradas = r.entradas.map((l) => ({ nome: l.rotulo, total: l.valores[mes] })).filter((c) => c.total !== 0).sort((a, b) => b.total - a.total);
+  // entradas por categoria e subcategoria (de onde veio o dinheiro), com acumulado e média
+  const ac = (vals) => vals.slice(0, mes + 1).reduce((s, v) => s + v, 0);
+  const entradas = r.entradas.filter((l) => l.valores[mes] !== 0 || ac(l.valores) !== 0).sort((a, b) => b.valores[mes] - a.valores[mes] || ac(b.valores) - ac(a.valores));
   if (entradas.length) {
     garantir(30);
-    secao(`${porCentro && porCentro.linhas.length ? 5 : 4}. Entradas — ${tituloMes}`);
-    autoTable(doc, { ...base, startY: y, head: [['Categoria', 'Valor']], body: [...entradas.map((c) => [c.nome, fmt(c.total)]), ['TOTAL', fmt(entradas.reduce((s, c) => s + c.total, 0))]], columnStyles: { 1: { halign: 'right' } }, didParseCell: (d) => { if (d.section === 'body' && d.row.raw?.[0] === 'TOTAL') d.cell.styles.fontStyle = 'bold'; } });
+    secao(`De onde veio o dinheiro — ${tituloMes}`);
+    const corpo = [];
+    entradas.forEach((l) => {
+      corpo.push({ cat: true, cells: [l.rotulo, fmt(l.valores[mes]), fmt(ac(l.valores)), fmt(media(ac(l.valores)))] });
+      l.detalhes.filter((d) => d.valores[mes] !== 0 || ac(d.valores) !== 0).sort((a, b) => b.valores[mes] - a.valores[mes] || ac(b.valores) - ac(a.valores))
+        .forEach((d) => corpo.push({ cat: false, cells: [`   ${d.rotulo}`, fmt(d.valores[mes]), fmt(ac(d.valores)), fmt(media(ac(d.valores)))] }));
+    });
+    const tMes = entradas.reduce((s, l) => s + l.valores[mes], 0); const tAc = entradas.reduce((s, l) => s + ac(l.valores), 0);
+    corpo.push({ total: true, cells: ['TOTAL', fmt(tMes), fmt(tAc), fmt(media(tAc))] });
+    autoTable(doc, {
+      ...base, startY: y, head: [['Categoria', tituloMes, `Acumulado ${ano}`, rotMedia]], body: corpo.map((c) => c.cells), columnStyles: dir,
+      didParseCell: (d) => { if (d.section !== 'body') return; const c = corpo[d.row.index]; if (c.total) { d.cell.styles.fontStyle = 'bold'; d.cell.styles.fillColor = CINZA; } else if (c.cat) d.cell.styles.fontStyle = 'bold'; else d.cell.styles.textColor = [90, 90, 90]; }
+    });
     proximoY();
   }
 

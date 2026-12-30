@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { Download, Loader2, AlertCircle, Building2, ChevronRight, ChevronDown, User, FileDown, Printer, Mail, MessageCircle } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, LineChart, Line, LabelList } from 'recharts';
+
+const rotuloK = (v) => { const n = Number(v) || 0; if (!n) return ''; const a = Math.abs(n); const t = a >= 1000 ? `${(a / 1000).toFixed(1).replace('.', ',')}k` : String(Math.round(a)); return n < 0 ? `-${t}` : t; };
 import EnviarEmailDialog from '@/components/EnviarEmailDialog';
 import EnviarWhatsAppDialog from '@/components/EnviarWhatsAppDialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -226,16 +228,16 @@ function ResultadoPessoal() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
                   <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-base">Entradas x gastos por mês</CardTitle></CardHeader>
-                    <CardContent><div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={serieMensal}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="mes" fontSize={11} /><YAxis fontSize={11} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><Tooltip formatter={(v) => brl(v)} /><Legend />
-                        <Bar dataKey="Entradas" fill="#22c55e" /><Bar dataKey="Gastos" fill="#ef4444" /><Bar dataKey="Saldo" fill="#3b82f6" /></BarChart>
+                    <CardContent><div className="h-80"><ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={serieMensal} margin={{ top: 38, right: 8, left: 0, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="mes" fontSize={11} /><YAxis fontSize={11} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><Tooltip formatter={(v) => brl(v)} /><Legend />
+                        <Bar dataKey="Entradas" fill="#22c55e"><LabelList dataKey="Entradas" position="top" angle={-90} offset={14} fontSize={9} fill="#15803d" formatter={rotuloK} /></Bar><Bar dataKey="Gastos" fill="#ef4444"><LabelList dataKey="Gastos" position="top" angle={-90} offset={14} fontSize={9} fill="#b91c1c" formatter={rotuloK} /></Bar><Bar dataKey="Saldo" fill="#3b82f6"><LabelList dataKey="Saldo" position="top" angle={-90} offset={14} fontSize={9} fill="#1d4ed8" formatter={rotuloK} /></Bar></BarChart>
                     </ResponsiveContainer></div></CardContent>
                   </Card>
                   <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-base">Saldo acumulado no ano</CardTitle></CardHeader>
                     <CardContent><div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={serieAcum}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="mes" fontSize={11} /><YAxis fontSize={11} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><Tooltip formatter={(v) => brl(v)} />
-                        <Line type="monotone" dataKey="Saldo acumulado" stroke="#6366f1" strokeWidth={2} dot /></LineChart>
+                      <LineChart data={serieAcum} margin={{ top: 22, right: 24, left: 0, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="mes" fontSize={11} /><YAxis fontSize={11} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><Tooltip formatter={(v) => brl(v)} />
+                        <Line type="monotone" dataKey="Saldo acumulado" stroke="#6366f1" strokeWidth={2} dot><LabelList dataKey="Saldo acumulado" position="top" offset={8} fontSize={10} fill="#4338ca" formatter={rotuloK} /></Line></LineChart>
                     </ResponsiveContainer></div></CardContent>
                   </Card>
                   {porCentro && porCentro.linhas.length > 0 && (
@@ -271,8 +273,8 @@ function ResultadoPessoal() {
                   <Card className="lg:col-span-2">
                     <CardHeader className="pb-2"><CardTitle className="text-base">Para onde foi o dinheiro — {MESES[mes]}/{ano}</CardTitle></CardHeader>
                     <CardContent>{dadosCat.length ? <div style={{ height: Math.max(180, dadosCat.length * 34) }}><ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dadosCat} layout="vertical" margin={{ left: 10, right: 30 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" fontSize={11} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><YAxis type="category" dataKey="nome" width={190} fontSize={11} /><Tooltip formatter={(v) => brl(v)} />
-                        <Bar dataKey="Gasto" fill="#f97316" /></BarChart>
+                      <BarChart data={dadosCat} layout="vertical" margin={{ left: 10, right: 95 }}><CartesianGrid strokeDasharray="3 3" /><XAxis type="number" fontSize={11} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} /><YAxis type="category" dataKey="nome" width={190} fontSize={11} /><Tooltip formatter={(v) => brl(v)} />
+                        <Bar dataKey="Gasto" fill="#f97316"><LabelList dataKey="Gasto" position="right" fontSize={10} fill="#9a3412" formatter={(v) => brl(v)} /></Bar></BarChart>
                     </ResponsiveContainer></div> : <p className="text-sm text-muted-foreground">Nenhum gasto classificado neste mês.</p>}</CardContent>
                   </Card>
                 </div>

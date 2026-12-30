@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { getBankName } from '@/lib/febrabanBanks';
 import { Calendar } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
+import { ultimoSaldoExtrato } from '@/lib/ultimoSaldoExtrato';
 import { usoDoLimite } from '@/lib/bancoLimite';
 
 const brl = (v) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
@@ -49,7 +50,8 @@ const BancosList = () => {
     (async () => {
       const mapa = {};
       await Promise.all(data.map(async (b) => {
-        const { data: l } = await supabase.from('extrato_bancario').select('saldo_posterior').eq('banco_id', b.id).not('saldo_posterior', 'is', null).order('data_transacao', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+        const u = await ultimoSaldoExtrato(b.id);
+        const l = u ? [{ saldo_posterior: u.saldo }] : [];
         if (l?.[0]) mapa[b.id] = Number(l[0].saldo_posterior);
       }));
       if (ativo) setSaldosExtrato(mapa);

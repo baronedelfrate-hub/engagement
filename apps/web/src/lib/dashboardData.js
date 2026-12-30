@@ -1,5 +1,6 @@
 // Dados dos blocos da tela inicial (financeiro). Cada função devolve só o necessário para o bloco.
 import { supabase } from '@/lib/customSupabaseClient';
+import { ultimoSaldoExtrato } from '@/lib/ultimoSaldoExtrato';
 import { buscarTudo } from '@/services/extratoAsaasService';
 import { montarDRE, calcularPEPeriodo, MESES } from '@/lib/dreGerencial';
 import { montarResultadoPessoal } from '@/lib/resultadoPessoal';
@@ -64,7 +65,8 @@ export const posicaoDeCaixa = async (companyId) => {
   let soma = 0; let achou = false;
   let limiteTotal = 0; let limiteUsado = 0; let excedido = 0;
   for (const b of bancos) {
-    const l = ok(await supabase.from('extrato_bancario').select('saldo_posterior, data_transacao').eq('banco_id', b.id).not('saldo_posterior', 'is', null).order('data_transacao', { ascending: false }).order('created_at', { ascending: false }).limit(1));
+    const u = await ultimoSaldoExtrato(b.id);
+    const l = u ? [{ saldo_posterior: u.saldo, data_transacao: u.data }] : [];
     const lim = Math.max(0, Number(b.limite) || 0);
     limiteTotal += lim;
     if (l[0]) {

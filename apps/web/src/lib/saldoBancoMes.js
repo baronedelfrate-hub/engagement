@@ -3,6 +3,7 @@
 // usa o saldo cadastrado + os lançamentos depois da data do saldo inicial. `semMovimento` marca as contas
 // que não tiveram nenhum lançamento no mês.
 import { supabase } from '@/lib/customSupabaseClient';
+import { ultimoSaldoExtrato } from '@/lib/ultimoSaldoExtrato';
 
 export const saldosBancariosNoMes = async (empresaId, ano, mes) => {
   const mm = String(mes + 1).padStart(2, '0');
@@ -10,7 +11,8 @@ export const saldosBancariosNoMes = async (empresaId, ano, mes) => {
   const fim = `${ano}-${mm}-${new Date(ano, mes + 1, 0).getDate()}`;
   const { data: bs } = await supabase.from('bancos').select('id, nome, conta, limite, saldo, data_saldo_inicial, tipo_conta, ativo').eq('company_id', empresaId);
   const lista = await Promise.all((bs || []).filter((b) => b.ativo !== false && b.tipo_conta !== 'Portador externo').map(async (b) => {
-    const { data: l } = await supabase.from('extrato_bancario').select('saldo_posterior').eq('banco_id', b.id).lte('data_transacao', fim).not('saldo_posterior', 'is', null).order('data_transacao', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+    const u = await ultimoSaldoExtrato(b.id, fim);
+    const l = u ? [{ saldo_posterior: u.saldo }] : [];
     const { count } = await supabase.from('extrato_bancario').select('id', { count: 'exact', head: true }).eq('banco_id', b.id).gte('data_transacao', ini).lte('data_transacao', fim);
     let saldo = l?.[0] ? Number(l[0].saldo_posterior) : null;
     let origem = 'extrato';

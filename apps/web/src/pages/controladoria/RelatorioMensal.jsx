@@ -13,6 +13,7 @@ import FiltrosGerenciais from '@/components/controladoria/FiltrosGerenciais';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useDadosGerenciais } from '@/hooks/useDadosGerenciais';
 import { supabase } from '@/lib/customSupabaseClient';
+import { ultimoSaldoExtrato } from '@/lib/ultimoSaldoExtrato';
 import { montarDRE, calcularPEPeriodo, agregarDashboard, MESES } from '@/lib/dreGerencial';
 import { gerarRelatorioMensalPdf } from '@/lib/relatorioMensalPdf';
 import { gerarRelatorioMensalExcel } from '@/lib/relatorioMensalExcel';
@@ -59,7 +60,8 @@ function RelatorioMensal() {
     (async () => {
       const { data: bs } = await supabase.from('bancos').select('id, nome, conta, limite').eq('company_id', empresaId);
       const lista = await Promise.all((bs || []).map(async (b) => {
-        const { data: l } = await supabase.from('extrato_bancario').select('saldo_posterior').eq('banco_id', b.id).lte('data_transacao', fim).not('saldo_posterior', 'is', null).order('data_transacao', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+        const u = await ultimoSaldoExtrato(b.id, fim);
+        const l = u ? [{ saldo_posterior: u.saldo }] : [];
         return { ...b, saldo: l?.[0] ? Number(l[0].saldo_posterior) : null };
       }));
       if (ativo) setBancosPF(lista.filter((b) => b.saldo !== null));
